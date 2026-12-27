@@ -1,0 +1,25 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collezione di carte {{ today }}</title>
+<style>
+body{font:13px/1.35 system-ui,sans-serif;margin:18px;color:#111}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:14px}.bar a,.bar button{padding:6px 12px;border:1px solid #999;border-radius:6px;background:#fff;color:#111;text-decoration:none;cursor:pointer;font:inherit}
+h1{font-size:20px;margin:0 0 2px}.sub{color:#555;margin-bottom:14px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px 10px}
+.c{text-align:center;break-inside:avoid}.c .ph{position:relative;display:block}.c img{width:100%;border-radius:5px;display:block}
+.c .q{position:absolute;top:-6px;right:-6px;background:#333;color:#fff;border-radius:10px;padding:3px 7px;font-weight:700}
+.c .s{position:absolute;top:0;left:4px;color:#c00;font:900 22px/1 sans-serif;text-shadow:0 0 2px #fff}
+.c b{display:block;margin-top:4px;font-size:12px}.c span.d{color:#555;font-size:11px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}td.n,th.n{text-align:right}tr{break-inside:avoid}
+@media print{.bar{display:none}body{margin:8mm}}
+</style></head><body>
+<div class="bar"><button onclick="window.print()">🖨 Stampa / salva PDF</button>
+<a href="{{ url_for('print_page', **dict(request.args, layout='grid')) }}">▦ Immagini</a><a href="{{ url_for('print_page', **dict(request.args, layout='list')) }}">☰ Elenco</a>
+<a href="{{ url_for('index') }}">← Catalogo</a></div>
+<h1>Collezione di carte</h1>
+<div class="sub">{{ today }} · {{ n }} carte ({{ cards|length }} diverse){% if desc %} · filtri: {{ desc }}{% endif %} · valore stimato € {{ '%.2f'|format(total) }} ({{ basis_name }})</div>
+{% if layout == 'list' %}
+<table><tr><th>Carta</th><th>Set</th><th>Rarità</th><th>Cond.</th><th>Deck</th><th class="n">Qtà</th><th class="n">€ unit.</th><th class="n">Valore €</th></tr>
+{% for c in cards %}<tr><td>{{ c.name }}</td><td>{{ c.set_code or '' }}</td><td>{{ c.rarity or '' }}</td><td>{{ c.condition }}</td><td>{{ c.deck or '' }}</td><td class="n">{{ c.qty }}</td><td class="n">{{ '%.2f'|format(unit(c)) if unit(c) is not none else '' }}</td><td class="n">{{ '%.2f'|format(value(c)) }}</td></tr>{% endfor %}</table>
+{% else %}
+<div class="g">{% for c in cards %}<div class="c"><span class="ph"><img src="{{ url_for('crops', fn=c.crop) }}">{% if c.qty > 1 %}<span class="q">×{{ c.qty }}</span>{% endif %}{% if c.deck %}<span class="s">*</span>{% endif %}</span><b>{{ c.name }}</b>{% if c.deck %}<span class="d">{{ c.deck }}</span>{% endif %}</div>{% endfor %}</div>
+{% endif %}</body></html>

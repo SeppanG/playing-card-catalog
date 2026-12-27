@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% block body %}
+{% set fb = (c.frame or '').replace('_pendulum','') %}
+<p><a href="{{ request.referrer if request.referrer and 'card/' not in request.referrer else url_for('index') }}">← Torna all'elenco</a></p>
+<div class="sheet">
+<div class="im">{% set m = scans[0] %}<div class="ph"><img src="{{ url_for('crops', fn=m.f) }}">{% if m.deck %}<span class="star" title="Deck: {{ m.deck }}">*</span>{% endif %}</div>
+<div class="mut">{{ m.deck and ('* Deck: ' ~ m.deck) or 'Foto principale · clicca per ingrandire' }}</div></div>
+<div class="info">
+<h2 style="margin:0">{{ c.name or '❓ Non riconosciuta' }}</h2>
+<div class="mut">{{ c.name_en or '' }}</div>
+{% if c.ocr_flag and can('appassionato') %}<div class="flash" style="border-color:var(--warn)">⚠ Da ricontrollare: {{ c.ocr_flag }}. Confronta passcode e nome con la foto.
+<form method="post" action="{{ url_for('card_checked', cid=c.id) }}" style="display:inline"><button class="sec">Ho controllato, è giusta</button></form></div>{% endif %}
+<p>{% if c.frame %}<span class="chip f-{{ fb }}">{{ frame_label }}</span>{% endif %} {% if c.status != 'ok' %}<span class="chip" style="background:var(--warn)">da confermare</span>{% endif %}</p>
+<div class="kv">
+<span>Tipo</span><span>{{ c.type or '—' }}{% if c.race %} · {{ c.race }}{% endif %}</span>
+{% if c.attribute %}<span>Attributo</span><span>{{ c.attribute }}</span>{% endif %}
+{% if c.linkval %}<span>Link</span><span>L{{ c.linkval }}</span>{% elif c.level %}<span>{{ 'Rango' if 'xyz' in (c.frame or '') else 'Livello' }}</span><span>{{ '★' * c.level }} ({{ c.level }})</span>{% endif %}
+{% if c.scale is not none %}<span>Scala Pendulum</span><span>{{ c.scale }}</span>{% endif %}
+{% if c.atk is not none %}<span>ATK / DEF</span><span>{{ c.atk }} / {{ c.def if c.def is not none else '—' }}</span>{% endif %}
+{% if c.archetype %}<span>Archetipo</span><span>{{ c.archetype }}</span>{% endif %}
+{% if c.ban %}<span>Banlist</span><span>{{ c.ban }}</span>{% endif %}
+<span>Passcode</span><span>{{ c.passcode or '—' }}</span>
+{% if decklist %}<span>Deck</span><span>{% for d in decklist %}<a href="{{ url_for('index', deck=d) }}">{{ d }}</a>{{ '; ' if not loop.last }}{% endfor %}</span>{% endif %}
+<span>Set / rarità</span><span>{{ c.set_code or '—' }} · {{ c.rarity or '—' }} {{ c.edition }}</span>
+</div>
+{% if c.desc %}<p style="white-space:pre-line;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px">{{ c.desc }}</p>{% endif %}
+<h3>Valore</h3>
+<div class="kv"><span>Quantità</span><span>{{ c.qty }} · condizione {{ c.condition }} ({{ COND.get(c.condition,'') }})</span>
+<span>Prezzo unitario</span><span>€ {{ '%.2f'|format(unit) if unit is not none else '—' }} <span class="mut">({{ bases[basis] }})</span></span>
+{% if set_price is not none %}<span>Prezzo della stampa</span><span>€ {{ '%.2f'|format(set_price) }} <span class="mut">({{ c.set_code }}{{ ' · ' ~ c.rarity if c.rarity }})</span></span>{% endif %}
+<span>Valore totale</span><span><b>€ {{ '%.2f'|format(val) }}</b></span>
+{% for n,v in prices.items() %}<span>{{ n }}</span><span>€ {{ '%.2f'|format(v) }}</span>{% endfor %}</div>
+<p class="mut">Sono prezzi di offerta (il più basso tra le versioni), non prezzi dell'usato venduto. Aggiornati: {{ c.price_updated or '—' }}. <a href="{{ url_for('fonti') }}">Come leggere i prezzi</a></p>
+<p>Cerca questa carta su: {% for n,u in site_links(c.name_en or c.name) %}<a class="btn sec" target="_blank" rel="noopener" href="{{ u }}">{{ n }}{{ ' (venduti)' if n=='eBay' }}</a> {% endfor %}{% if c.url %}<a class="btn sec" target="_blank" rel="noopener" href="{{ c.url }}">YGOPRODeck</a>{% endif %}</p>
+{% if hist|length > 1 %}<h3>Andamento del prezzo</h3>
+{% set vs = hist|map(attribute=1)|list %}{% set mn = vs|min %}{% set mx = vs|max %}
+<svg viewBox="0 0 300 60" width="320" height="64" preserveAspectRatio="none"><polyline fill="none" stroke="#7a3fd1" stroke-width="2" points="{% for d,p in hist %}{{ (loop.index0 * 300 / (hist|length - 1))|round(1) }},{{ (54 - ((p - mn) / (mx - mn) if mx != mn else 0.5) * 48)|round(1) }} {% endfor %}"/></svg>
+<div class="mut">€ {{ '%.2f'|format(hist[0][1]) }} ({{ hist[0][0] }}) → € {{ '%.2f'|format(hist[-1][1]) }} ({{ hist[-1][0] }})</div>{% endif %}
+{% if can('appassionato') %}<h3>Modifica</h3>
+<form method="post" action="{{ url_for('save', cid=c.id) }}" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-items:end">
+<label>Passcode<input name="passcode" value="{{ c.passcode or '' }}"></label>
+<label>Codice set<input name="set_code" value="{{ c.set_code or '' }}" list="setl"></label>
+<label>Rarità<input name="rarity" id="rar" value="{{ c.rarity or '' }}" list="rarl"></label>
+<datalist id="rarl">{% for r in rar_opts %}<option value="{{ r }}">{% endfor %}</datalist>
+{% if rar_opts %}<div style="grid-column:1/-1" class="mut">Rarità possibili per {{ c.set_code }}: {% for r in rar_opts %}<button type="button" class="sec" style="padding:2px 8px" onclick="document.getElementById('rar').value='{{ r }}'">{{ r }}</button> {% endfor %}</div>{% endif %}
+<label>Edizione<select name="edition">{% for e in editions %}<option {{ 'selected' if e==c.edition }}>{{ e }}</option>{% endfor %}</select></label>
+<label>Condizione<select name="condition">{% for k in conditions %}<option value="{{ k }}" {{ 'selected' if k==c.condition }}>{{ k }} ({{ COND[k] }} · {{ (CONDS[k]*100)|int }}%)</option>{% endfor %}</select></label>
+<label>Lingua<input name="language" value="{{ c.language or 'IT' }}" size="3"></label>
+<label>Qtà<input type="number" min="1" name="qty" value="{{ c.qty }}"></label>
+<label style="grid-column:1/-1">Note<input name="notes" value="{{ c.notes or '' }}"></label>
+<input type="hidden" name="reprice" value="1"><button name="confirm" value="1">Salva{{ ' e conferma' if c.status != 'ok' }}</button></form>
+{% endif %}<datalist id="decks">{% for d in decks %}<option value="{{ d }}">{% endfor %}</datalist><datalist id="setl">{% for s in sets %}<option value="{{ s.code }}">{{ s.rarity }}</option>{% endfor %}</datalist>
+{% if sets %}<h3>Tutte le stampe ({{ sets|length }})</h3>
+<table><tr><th>Codice</th><th>Set</th><th>Rarità</th><th class="num">Prezzo stampa $</th><th></th></tr>
+{% for s in sets %}<tr {% if c.set_code and s.code and s.code[:-3]==(c.set_code|replace('-IT','-EN'))[:-3] %}{% endif %}><td>{{ s.code }}</td><td>{{ s.name }}</td><td>{{ s.rarity }}</td><td class="num">{{ s.price or '' }}</td><td>{% if s.code %}<button type="button" class="sec" style="padding:2px 8px" onclick="document.querySelector('[name=set_code]').value='{{ s.code|replace('-EN','-IT',1) }}';document.getElementById('rar').value='{{ s.rarity }}';window.scrollTo(0,0)">usa questa</button>{% endif %}</td></tr>{% endfor %}</table>
+<p class="mut">Con «usa questa» scegli la stampa che hai in mano (codice in italiano e rarità), poi premi Salva. Il prezzo per stampa è quello indicato da YGOPRODeck per ogni edizione (in dollari).</p>
+{% else %}<p class="mut">Elenco stampe non ancora scaricato: usa «Completa i dati» nel catalogo.</p>{% endif %}
+</div></div>
+<h3>Foto della carta ({{ scans|length }})</h3>
+<p class="mut">Clicca una foto per ingrandirla. L'asterisco <b>*</b> indica che quella copia appartiene a un deck: scrivi il nome sotto la foto (vuoto = collezione).</p>
+<div style="display:flex;gap:16px;flex-wrap:wrap">
+{% for sc in scans %}<div style="width:170px"><div class="ph"><img src="{{ url_for('crops', fn=sc.f) }}" style="width:170px">{% if sc.deck %}<span class="star" title="Deck: {{ sc.deck }}">*</span>{% endif %}</div>
+{% if can('appassionato') %}<form method="post" action="{{ url_for('scan_deck', cid=c.id) }}" style="display:flex;gap:4px;margin-top:4px"><input type="hidden" name="i" value="{{ loop.index0 }}"><input name="deck" list="decks" value="{{ sc.deck }}" placeholder="Deck" style="width:100%"><button class="sec" title="Salva">✓</button></form>{% endif %}</div>{% endfor %}
+</div>{% endblock %}

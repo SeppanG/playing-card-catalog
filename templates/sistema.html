@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Sistema</h2>
+<p>Versione installata: <b id="ver">{{ versione }}</b></p>
+
+{% if not collegato %}
+<div class="flash" style="border-color:var(--warn)">Questa cartella non è collegata a GitHub, quindi non si può aggiornare da qui.
+Sulla Raspberry esegui una sola volta: <code>bash raspberry/10_collega_github.sh</code></div>
+{% endif %}
+
+<h3>Aggiorna codice</h3>
+<p class="mut">Scarica da GitHub l'ultima versione pubblicata e riavvia il servizio. Non tocca mai i dati
+(collezione, utenti, immagini).</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<button type="button" class="sec" id="b-controlla" {% if not collegato %}disabled{% endif %}>Cerca aggiornamenti</button>
+<button type="button" id="b-aggiorna" {% if not collegato %}disabled{% endif %}>Aggiorna codice e riavvia</button>
+</div>
+<div id="esito-controllo" class="mut" style="margin-top:10px"></div>
+<ul id="passi" class="mut" style="margin:10px 0 0 18px;padding:0"></ul>
+<div id="esito" style="margin-top:10px"></div>
+{% if esito %}
+<p class="mut" id="ultimo">Ultimo aggiornamento: {{ esito.quando }} —
+{% if esito.ok %}<span class="ok">riuscito</span>{% else %}<span class="bad">non riuscito</span>{% endif %}
+({{ esito.messaggio }})</p>
+{% endif %}
+
+<h3>Backup dei dati</h3>
+<p class="mut">Scarica sul tuo PC un unico file .zip con <b>tutta la parte dati</b>: collezione, utenti, passkey e 2FA,
+immagini delle carte, caricamenti e riferimenti. Il sito continua a funzionare mentre il backup viene preparato.
+Il file è <b>cifrato con una password</b> (AES-256) che scegli tu a ogni backup. Dati attuali: circa <b>{{ dati_mb }} MB</b> · spazio libero sul disco: {{ liberi_mb }} MB.</p>
+<div class="flash" style="border-color:var(--warn)"><b>Senza la password il backup non si può aprire, e non è recuperabile:</b> annotala in un posto sicuro
+(non sul server). Contiene hash delle password, chiavi 2FA e passkey, quindi usa una frase di 3-4 parole che solo tu conosci, facile da ricordare (minimo {{ pw_min }} caratteri).
+I nomi dei file nello zip restano leggibili, il contenuto no. Si apre con 7-Zip, Keka o The Unarchiver (non con l'Utility Archivio di macOS).</div>
+<form method="post" action="{{ url_for('sistema.api_backup') }}" id="f-backup" style="margin-top:10px">
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+<input type="password" name="password" id="bk-pw" placeholder="password del backup" autocomplete="new-password" minlength="{{ pw_min }}" required style="width:220px">
+<input type="password" name="conferma_password" id="bk-pw2" placeholder="ripeti la password" autocomplete="new-password" minlength="{{ pw_min }}" required style="width:220px">
+</div>
+<button type="submit" id="b-backup">Scarica backup cifrato</button>
+<span class="mut" id="msg-backup"></span>
+</form>
+
+<h3>Ripristina da backup</h3>
+<p class="mut">Sostituisce <b>tutti i dati attuali</b> con quelli di un backup scaricato da qui. Prima del ripristino il sistema salva una
+copia dello stato attuale in <code>data/backups/prima_ripristino_….zip</code> (cifrata con la stessa password; ne tiene le ultime 3) e controlla che il backup sia integro.
+Al termine il servizio si riavvia e dovrai accedere di nuovo. Gli utenti, le passkey e il 2FA tornano quelli del backup.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input type="file" id="f-zip" accept=".zip,application/zip">
+<input type="password" id="f-pw" placeholder="password del backup" autocomplete="off" style="width:200px">
+<input type="text" id="f-conf" placeholder="scrivi RIPRISTINA" autocomplete="off" style="width:170px">
+<button type="button" class="sec" id="b-ripristina">Ripristina</button>
+</div>
+<div class="mut" id="msg-rip" style="margin-top:8px"></div>
+<ul id="passi-rip" class="mut" style="margin:10px 0 0 18px;padding:0"></ul>
+
+<h3>Riavvia servizio</h3>
+<p class="mut">Riavvia solo il catalogo (serve dopo certe modifiche). Torna disponibile dopo pochi secondi.</p>
+<button type="button" class="sec" id="b-riavvia" {% if not systemd %}disabled title="Disponibile solo sulla Raspberry"{% endif %}>Riavvia servizio</button>
+<p class="mut" id="msg-riavvia"></p>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+async function post(u){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});
+  let j={};try{j=await r.json()}catch(e){} if(!r.ok&&!j.errore)j.errore='Errore '+r.status; return j;}
+function aspettaRitorno(msg){
+  $('esito').innerHTML='<div class="flash">'+msg+'</div>';
+  let t=0;const iv=setInterval(async()=>{t++;
+    try{const r=await fetch('{{ url_for("sistema.api_stato") }}',{credentials:'same-origin',cache:'no-store'});
+      if(r.ok&&t>3){clearInterval(iv);location.reload();}}catch(e){}
+    if(t>60){clearInterval(iv);$('esito').innerHTML='<div class="flash" style="border-color:var(--warn)">Il servizio non è ancora tornato: ricarica la pagina tra poco o guarda i log sulla Raspberry.</div>';}
+  },2000);
+}
+$('b-controlla').onclick=async()=>{
+  const b=$('b-controlla');b.disabled=true;$('esito-controllo').textContent='Controllo su GitHub…';
+  const j=await post('{{ url_for("sistema.api_controlla") }}');b.disabled=false;
+  const o=$('esito-controllo');
+  if(!j.ok){o.innerHTML='<span class="bad"></span>';o.firstChild.textContent=j.errore;return;}
+  if(j.anomalia){o.textContent='Attenzione: il server contiene modifiche che non sono su GitHub. Contatta chi gestisce il codice prima di aggiornare.';return;}
+  if(!j.da_scaricare){o.textContent='Nessun aggiornamento: il codice è già all\'ultima versione ('+j.versione_locale+').';return;}
+  o.innerHTML='';const t=document.createElement('div');
+  t.textContent='Disponibile la versione '+j.versione_remota+' ('+j.da_scaricare+' modifiche):';o.appendChild(t);
+  const ul=document.createElement('ul');ul.style.margin='6px 0 0 18px';ul.style.padding=0;
+  j.novita.forEach(n=>{const li=document.createElement('li');li.textContent=n;ul.appendChild(li);});o.appendChild(ul);
+};
+$('b-aggiorna').onclick=async()=>{
+  if(!confirm('Scaricare l\'ultima versione e riavviare il servizio? Il sito sarà irraggiungibile per qualche secondo.'))return;
+  $('b-aggiorna').disabled=true;$('esito').innerHTML='';$('passi').innerHTML='';
+  const j=await post('{{ url_for("sistema.api_aggiorna") }}');
+  if(!j.ok){$('esito').innerHTML='<div class="flash" style="border-color:var(--warn)"></div>';$('esito').firstChild.textContent=j.errore;$('b-aggiorna').disabled=false;return;}
+  let ultimi=0;const iv=setInterval(async()=>{
+    let s;try{const r=await fetch('{{ url_for("sistema.api_stato") }}',{credentials:'same-origin',cache:'no-store'});s=await r.json();}
+    catch(e){clearInterval(iv);aspettaRitorno('Riavvio in corso…');return;}
+    const ul=$('passi');ul.innerHTML='';s.passi.forEach(p=>{const li=document.createElement('li');li.textContent=p;ul.appendChild(li);});
+    if(s.esito){clearInterval(iv);
+      const d=document.createElement('div');d.className='flash';
+      if(!s.esito.ok){d.style.borderColor='var(--warn)';d.textContent='Non riuscito: '+s.esito.messaggio;$('esito').appendChild(d);$('b-aggiorna').disabled=false;}
+      else if(s.esito.riavvio){aspettaRitorno(s.esito.messaggio+' Riavvio in corso…');}
+      else{d.textContent=s.esito.messaggio+' (riavvia a mano il servizio per applicarlo)';$('esito').appendChild(d);$('b-aggiorna').disabled=false;}
+    }
+  },1000);
+};
+$('f-backup').onsubmit=e=>{
+  if($('bk-pw').value!==$('bk-pw2').value){e.preventDefault();$('msg-backup').textContent=' Le due password non coincidono.';return;}
+  const b=$('b-backup');setTimeout(()=>{b.disabled=true;$('msg-backup').textContent=' Preparazione in corso… il download parte da solo (può richiedere qualche minuto).';
+  setTimeout(()=>{b.disabled=false;$('msg-backup').textContent='';},20000);},0);};
+$('b-ripristina').onclick=()=>{
+  const m=$('msg-rip'),f=$('f-zip').files[0];m.className='mut';
+  if(!f){m.textContent='Scegli prima il file zip del backup.';return;}
+  if(!$('f-pw').value){m.textContent='Inserisci la password del backup.';return;}
+  if($('f-conf').value.trim()!=='RIPRISTINA'){m.textContent='Per confermare scrivi RIPRISTINA nel campo.';return;}
+  if(!confirm('Sostituire TUTTI i dati attuali con quelli del backup «'+f.name+'»? L\'operazione non si annulla (resta solo la copia di sicurezza sul server).'))return;
+  const fd=new FormData();fd.append('file',f);fd.append('conferma',$('f-conf').value.trim());fd.append('password',$('f-pw').value);
+  $('b-ripristina').disabled=true;$('passi-rip').innerHTML='';
+  const x=new XMLHttpRequest();x.open('POST','{{ url_for("sistema.api_ripristina") }}');
+  x.upload.onprogress=e=>{if(e.lengthComputable)m.textContent='Caricamento del file… '+Math.round(e.loaded*100/e.total)+'%';};
+  x.onerror=()=>{m.textContent='Caricamento non riuscito (connessione interrotta o file troppo grande per il server).';$('b-ripristina').disabled=false;};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+    if(x.status===413){j.errore='File troppo grande per il server.';}
+    if(!j.ok){m.textContent=j.errore||('Errore '+x.status);$('b-ripristina').disabled=false;return;}
+    m.textContent='File ricevuto: ripristino in corso…';
+    const iv=setInterval(async()=>{
+      let s;try{const r=await fetch('{{ url_for("sistema.api_stato") }}',{credentials:'same-origin',cache:'no-store'});s=await r.json();}
+      catch(e){clearInterval(iv);aspettaRitorno('Riavvio in corso…');return;}
+      if(!s.passi){clearInterval(iv);aspettaRitorno('Riavvio in corso…');return;}
+      const ul=$('passi-rip');ul.innerHTML='';s.passi.forEach(p=>{const li=document.createElement('li');li.textContent=p;ul.appendChild(li);});
+      if(s.esito){clearInterval(iv);
+        if(!s.esito.ok){m.textContent='Non riuscito: '+s.esito.messaggio;m.className='bad';$('b-ripristina').disabled=false;}
+        else if(s.esito.riavvio){aspettaRitorno(s.esito.messaggio+' Riavvio in corso…');}
+        else{m.textContent=s.esito.messaggio+' (riavvia a mano il servizio per applicarlo)';}
+      }
+    },1000);};
+  x.send(fd);
+};
+$('b-riavvia').onclick=async()=>{
+  if(!confirm('Riavviare il servizio? Il sito sarà irraggiungibile per qualche secondo.'))return;
+  $('b-riavvia').disabled=true;const j=await post('{{ url_for("sistema.api_riavvia") }}');
+  if(!j.ok){$('msg-riavvia').textContent=j.errore;$('b-riavvia').disabled=false;return;}
+  aspettaRitorno('Riavvio in corso…');
+};
+})();
+</script>
+{% endblock %}

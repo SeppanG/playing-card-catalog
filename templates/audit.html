@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Registro accessi ed eventi</h2>
+<table><tr><th>Data (UTC)</th><th>Utente</th><th>Indirizzo</th><th>Evento</th><th>Dettaglio</th></tr>
+{% for r in rows %}<tr><td class="mut">{{ r.ts }}</td><td>{{ r.user or '—' }}</td><td class="mut">{{ r.ip }}</td><td>{{ r.event }}</td><td class="mut">{{ r.detail or '' }}</td></tr>{% endfor %}
+</table>
+{% endblock %}

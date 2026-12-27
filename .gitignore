@@ -1,0 +1,14 @@
+# dati personali: collezione, utenti, chiavi, scansioni, backup
+data/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+backups/
+.env
+
+# ambiente e file di lavoro
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

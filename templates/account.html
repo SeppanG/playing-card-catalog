@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Il mio account</h2>
+<p>Utente <b>{{ user.username }}</b> · {{ ROLE_LABEL[user.role] }}</p>
+{% if user.must_change %}<div class="flash" style="border-color:var(--warn)">Per continuare scegli una nuova password personale.</div>{% endif %}
+<h3>Cambia password</h3>
+<form method="post" action="{{ url_for('auth.account_password') }}" style="display:grid;gap:8px;max-width:360px">
+<label>Password attuale<input type="password" name="current" autocomplete="current-password" required style="width:100%"></label>
+<label>Nuova password (almeno 12 caratteri)<input type="password" name="new" autocomplete="new-password" required minlength="12" style="width:100%"></label>
+<label>Ripeti la nuova password<input type="password" name="new2" autocomplete="new-password" required minlength="12" style="width:100%"></label>
+<button>Cambia password</button>
+</form>
+{% if not user.must_change %}
+<h3>Verifica in due passaggi</h3>
+{% if required %}<p class="mut">Per il tuo ruolo è obbligatoria: serve almeno un metodo. Se perdi i dispositivi, l'amministratore può azzerarla.</p>
+{% else %}<p class="mut">Facoltativa per il tuo ruolo, ma consigliata.</p>{% endif %}
+<h4>App di autenticazione</h4>
+{% if user.totp_enabled %}
+<p class="ok">Attiva.</p>
+{% if not required or pks %}
+<form method="post" action="{{ url_for('auth.account_2fa_off') }}" style="display:flex;gap:8px;align-items:center">
+<input type="password" name="current" placeholder="La tua password" required><button class="sec">Disattiva</button></form>
+{% endif %}
+{% else %}
+<p>Non attiva.</p>
+<a class="btn" href="{{ url_for('auth.account_2fa') }}">Attiva</a>
+{% endif %}
+<h4>Passkey</h4>
+{% if pks %}
+<table>
+<tr><th>Nome</th><th>Aggiunta</th><th>Ultimo uso</th><th></th></tr>
+{% for k in pks %}
+<tr><td>{{ k.name }}</td><td class="mut">{{ (k.created or '')[:10] }}</td><td class="mut">{{ (k.last_used or '—')[:10] }}</td>
+<td><form method="post" action="{{ url_for('auth.passkey_delete') }}" style="display:flex;gap:4px;margin:0" onsubmit="return confirm('Eliminare questa passkey?')">
+<input type="hidden" name="id" value="{{ k.id }}"><input type="password" name="current" placeholder="Password" required style="width:8em"><button class="sec" style="padding:3px 8px;font-size:12px">Elimina</button></form></td></tr>
+{% endfor %}
+</table>
+{% else %}<p>Nessuna passkey registrata.</p>{% endif %}
+{% if not pk_ok %}<p class="mut">Passkey non disponibili qui: {{ pk_why() }}.</p>
+{% else %}
+<div data-pkbox style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+<input id="pkname" placeholder="Nome (es. iPhone di Mario)" maxlength="40">
+<button type="button" data-pk="register" data-next="{{ url_for('auth.account') }}">Aggiungi passkey</button>
+<span class="pkmsg" style="color:var(--warn)"></span></div>
+<p class="mut">Registra una passkey su ogni dispositivo che usi (telefono, computer…). Serve lo sblocco con Face ID, impronta o PIN. Con una passkey puoi entrare dalla pagina di accesso con «Accedi con passkey», senza nome utente e password.</p>
+{% include "_passkey.html" %}
+{% endif %}
+{% endif %}
+{% endblock %}

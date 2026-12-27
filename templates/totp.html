@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block body %}
+<div style="max-width:420px;margin:6vh auto" data-pkbox>
+{% if error %}<div class="flash" style="border-color:var(--warn)">{{ error }}</div>{% endif %}
+{% if setup and not account %}
+<h2>Verifica in due passaggi</h2>
+<p>Per il tuo ruolo è obbligatoria. Scegli come vuoi farla: basta uno dei due metodi, e potrai aggiungere l'altro dal tuo account.</p>
+{% if pk_ok %}
+<h3>Passkey (consigliata)</h3>
+<p class="mut">Usa Face ID, impronta o PIN di questo dispositivo. Nessun codice da digitare.</p>
+<p><input id="pkname" placeholder="Nome (es. iPhone di Mario)" maxlength="40" style="width:100%"></p>
+<p><button type="button" data-pk="register" data-next="{{ url_for('index') }}">Crea passkey</button></p>
+<p class="mut pkmsg" style="color:var(--warn)"></p>
+<hr>
+<h3>Oppure app di autenticazione</h3>
+{% else %}
+<p class="mut">Passkey non disponibili qui: {{ pk_why() }}.</p>
+{% endif %}
+{% endif %}
+{% if setup %}
+{% if account %}<h2>Verifica in due passaggi</h2>{% endif %}
+<p>1. Installa sul telefono un'app di autenticazione (Google Authenticator, Microsoft Authenticator, Aegis…).<br>
+2. Inquadra il codice QR (oppure inserisci la chiave a mano).<br>
+3. Scrivi qui sotto il codice di 6 cifre che l'app ti mostra.</p>
+<div style="background:#fff;padding:8px;border-radius:10px;display:inline-block;width:240px">{{ qr|safe }}</div>
+<p class="mut">Chiave manuale: <code style="user-select:all">{{ secret }}</code></p>
+{% else %}
+<h2>Verifica in due passaggi</h2>
+{% if npk %}
+{% if pk_ok %}
+<p>Conferma con la tua passkey (Face ID, impronta o PIN).</p>
+<p><button type="button" data-pk="login" data-next="{{ url_for('index') }}">Accedi con passkey</button></p>
+<p class="mut pkmsg" style="color:var(--warn)"></p>
+{% else %}
+<p class="mut">Hai una passkey, ma da questo indirizzo non si può usare: apri il sito da https://… con il nome di dominio.{% if not has_totp %} Per ora non puoi completare l'accesso da qui.{% endif %}</p>
+{% endif %}
+{% if has_totp %}<hr>{% endif %}
+{% endif %}
+{% if has_totp %}<p>{% if npk %}Oppure scrivi{% else %}Scrivi{% endif %} il codice di 6 cifre mostrato dalla tua app di autenticazione.</p>{% endif %}
+{% endif %}
+{% if setup or has_totp %}
+<form method="post" action="{{ url_for('auth.account_2fa') if account else (url_for('auth.setup_2fa') if setup else url_for('auth.login_2fa')) }}" style="display:flex;gap:8px">
+<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" {% if not npk %}autofocus{% endif %} required style="font-size:20px;letter-spacing:.2em;width:9em">
+<button>Conferma</button>
+</form>
+{% endif %}
+{% if not account %}<p><a href="{{ url_for('auth.login') }}">← Torna all'accesso</a></p>{% endif %}
+</div>
+{% if pk_ok %}{% include "_passkey.html" %}{% endif %}
+{% endblock %}

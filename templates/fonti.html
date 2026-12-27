@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<h2>Fonti dei dati e dei prezzi</h2>
+<p class="mut">L'app legge le carte sul tuo PC (OCR locale); per i dati e i prezzi interroga solo i servizi qui sotto. Cambio USD→EUR attuale: <b>{{ '%.4f'|format(fx[0]) }}</b>{{ ' (stimato, rete assente)' if fx[1] }}.</p>
+<table><tr><th>Sito</th><th>Cosa fornisce</th><th>Valuta</th><th>Note</th></tr>
+{% for s in SITES %}<tr><td><b><a href="{{ s.url }}" target="_blank" rel="noopener">{{ s.name }}</a></b>{% if s.api %}<div class="mut"><a href="{{ s.api }}" target="_blank" rel="noopener">documentazione API</a></div>{% endif %}</td>
+<td>{{ s.what }}</td><td>{{ s.cur }}</td><td>{{ s.note }}</td></tr>{% endfor %}</table>
+<h3>I prezzi sono dell'usato?</h3>
+<p>No, non direttamente. YGOPRODeck riporta per ogni sito il <b>prezzo più basso trovato tra tutte le versioni della carta</b>, senza dire la condizione: sono quindi prezzi di <b>offerta</b> (quanto la chiedono i venditori), tipicamente per la stampa più economica, non prezzi di vendita realizzati. Per questo l'app applica un coefficiente alla condizione della tua carta (NM = Near Mint, come nuova, 100%; EX = Excellent, ottima, 85%; GD = Good, buona, 70%; LP = Light Played, leggermente usurata, 55%; PL = Played, usurata, 40%; PO = Poor, rovinata, 25%).
+Per un riscontro sull'usato venduto davvero, nella scheda di ogni carta trovi i link di ricerca ai siti (eBay con filtro «venduti»).</p>
+<h3>Prezzo della stampa</h3>
+<p>Nel menu «💰 Valuta in base a» puoi scegliere <b>Prezzo della stampa (set + rarità)</b>: usa il prezzo che YGOPRODeck indica per l'edizione che possiedi (codice del set e rarità), convertito in € dal dollaro. Serve il codice set della carta; se manca o la stampa non è elencata si ripiega su Cardmarket. È più preciso per le carte rare, ma resta un prezzo di offerta in dollari, non di venduto.</p>
+<h3>Copie di sicurezza</h3>
+<p>All'avvio e prima di operazioni delicate (unione, eliminazioni) l'app salva una copia del database in <code>data/backups</code> (ne tiene 14). Da «☰ Strumenti → 💾 Scarica backup» ne scarichi una nuova.</p>{% endblock %}

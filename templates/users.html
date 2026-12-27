@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block body %}
+<h2>Utenti</h2>
+{% if temp %}
+<div class="flash" style="border-color:var(--ok)">Password temporanea di <b>{{ temp[0] }}</b>:
+<code style="font-size:18px;user-select:all">{{ temp[1] }}</code><br>
+<span class="mut">Mostrata solo adesso: comunicala all'interessato, che dovrà cambiarla al primo accesso.</span></div>
+{% endif %}
+<table>
+<tr><th>Utente</th><th>Ruolo</th><th>2FA</th><th>Ultimo accesso</th><th>Stato</th><th>Azioni</th></tr>
+{% for r in rows %}
+<tr>
+<td><b>{{ r.username }}</b></td>
+<td><form method="post" style="display:flex;gap:4px;margin:0"><input type="hidden" name="action" value="role"><input type="hidden" name="id" value="{{ r.id }}">
+<select name="role" onchange="this.form.submit()" {% if r.id == user.id %}disabled{% endif %}>
+{% for ro in roles %}<option value="{{ ro }}" {% if ro == r.role %}selected{% endif %}>{{ ROLE_LABEL[ro] }}</option>{% endfor %}</select></form></td>
+<td>{% if r.totp_enabled %}app{% endif %}{% if r.totp_enabled and r.npk %} + {% endif %}{% if r.npk %}passkey ×{{ r.npk }}{% endif %}{% if not r.totp_enabled and not r.npk %}no{% endif %}</td>
+<td class="mut">{{ r.last_login or '—' }}</td>
+<td>{% if not r.active %}<span class="bad">disattivato</span>{% elif r.locked_until > now %}<span class="bad">bloccato</span>{% else %}<span class="ok">attivo</span>{% endif %}</td>
+<td>
+{% macro act(a, label, cls='sec', confirm='') %}
+<form method="post" style="display:inline;margin:0" {% if confirm %}onsubmit="return confirm('{{ confirm }}')"{% endif %}>
+<input type="hidden" name="action" value="{{ a }}"><input type="hidden" name="id" value="{{ r.id }}"><button class="{{ cls }}" style="padding:3px 8px;font-size:12px">{{ label }}</button></form>
+{% endmacro %}
+{{ act('reset_pw', 'Nuova password', confirm='Generare una nuova password temporanea?') }}
+{% if r.totp_enabled or r.npk %}{{ act('reset_2fa', 'Azzera 2FA', confirm='Azzerare la verifica in due passaggi?') }}{% endif %}
+{% if r.locked_until > now %}{{ act('unlock', 'Sblocca') }}{% endif %}
+{% if r.id != user.id %}{{ act('toggle', 'Attiva/disattiva') }}{{ act('delete', 'Elimina', 'del', 'Eliminare definitivamente questo utente?') }}{% endif %}
+</td></tr>
+{% endfor %}
+</table>
+<h3>Nuovo utente</h3>
+<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+<input type="hidden" name="action" value="create">
+<label>Nome utente<br><input name="username" required pattern="[A-Za-z0-9._-]{3,32}"></label>
+<label>Ruolo<br><select name="role">{% for ro in roles %}<option value="{{ ro }}">{{ ROLE_LABEL[ro] }}</option>{% endfor %}</select></label>
+<button>Crea (password temporanea automatica)</button>
+</form>
+<p class="mut">Appassionato e Amministratore devono attivare la verifica in due passaggi al primo accesso.</p>
+{% endblock %}

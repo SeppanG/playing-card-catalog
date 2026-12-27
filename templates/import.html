@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block body %}
+<h2>Importa scansioni</h2>
+<p class="mut">Carica una o più scansioni con più carte per pagina (es. griglia 3×3, anche pagine con meno carte). L'app ritaglia ogni carta, legge con l'OCR locale il codice a 8 cifre e il codice del set, li verifica su YGOPRODeck e ti lascia controllare e confermare.</p>
+{% if not ocr_ok %}<div class="flash" style="border-color:#c2410c">⚠ Tesseract (OCR) non è installato su questo computer: le carte verranno ritagliate ma i codici non si leggeranno da soli. Installalo una volta con <code>brew install tesseract</code>.</div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+<p><label>Nome del deck <span class="mut">(lascia vuoto se sono carte della collezione)</span><br>
+<input name="deck" list="decks" placeholder="es. Cavalieri Neri" size="34"></label>
+<datalist id="decks">{% for d in decks %}<option value="{{ d }}">{% endfor %}</datalist></p>
+<p><input type="file" name="files" accept="image/*" multiple required></p>
+<button id="go">Importa e riconosci</button></form>
+<div id="box" style="display:none;margin-top:22px;max-width:560px">
+<div class="bar"><div id="b"></div></div>
+<p id="m" class="mut"></p>
+<p id="end" style="display:none"><a class="btn" href="{{ url_for('review') }}">Vai a «Da confermare»</a></p></div>
+<script>
+async function tick(){try{const s=await (await fetch('/job/status')).json();
+ if(s.running||s.finished||s.total){document.getElementById('box').style.display='block';
+  const p=s.total?Math.round(100*s.done/s.total):5;document.getElementById('b').style.width=p+'%';
+  document.getElementById('m').textContent=(s.running?s.label+' ':'Completato: ')+(s.total?`${s.done}/${s.total} carte · riconosciute da sole: ${s.recognized}`:'')+(s.msg?' · '+s.msg:'');
+  document.getElementById('go').disabled=s.running;
+  document.getElementById('end').style.display=(!s.running&&s.finished)?'block':'none';}
+ if(s.running) setTimeout(tick,1500);}catch(e){setTimeout(tick,4000)}}
+tick();
+</script>{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+<h2 style="margin:0">Da confermare ({{ n }}{% if n != tot %} di {{ tot }}{% endif %})</h2>
+{% if tot %}<div style="display:flex;gap:8px"><form method="post" action="{{ url_for('rematch') }}"><button class="sec" title="Rilegge con l'OCR le carte non ancora riconosciute">↻ Rileggi con l'OCR</button></form>
+<form method="post" action="{{ url_for('confirm_all') }}"><button>Conferma tutte le riconosciute ({{ rec }})</button></form></div>{% endif %}</div>
+<p class="mut">Riconosciute: <b>{{ rec }}</b> su {{ tot }}. Controlla che la carta riconosciuta corrisponda al ritaglio; se è vuota o sbagliata scegli un suggerimento, cerca per nome o scrivi il <b>passcode</b> (8 cifre in basso a sinistra sulla carta).</p>
+<p><a class="btn {{ '' if not flt else 'sec' }}" href="{{ url_for('review') }}">Tutte</a>
+<a class="btn {{ '' if flt=='unrec' else 'sec' }}" href="{{ url_for('review', f='unrec') }}">❓ Da riconoscere</a>
+<a class="btn {{ '' if flt=='rec' else 'sec' }}" href="{{ url_for('review', f='rec') }}">✔ Riconosciute</a></p>
+<datalist id="sug"></datalist><datalist id="decks">{% for d in decks %}<option value="{{ d }}">{% endfor %}</datalist>
+{% for src, cards in groups %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px">
+<h3 style="margin:0">{{ src }} <span class="mut">· {{ cards|length }} carte</span></h3>
+<form method="post" action="{{ url_for('set_deck') }}" style="display:flex;gap:6px;align-items:center"><input type="hidden" name="source" value="{{ src }}"><input name="deck" list="decks" placeholder="Nome del deck" value="{{ cards[0].deck or '' }}" size="18"><button class="sec">Assegna deck</button></form>
+<form method="post" action="{{ url_for('discard_file') }}" onsubmit="return confirm('Scartare tutte le carte non confermate di questo file?')"><input type="hidden" name="source" value="{{ src }}"><button class="del">Scarta questo file</button></form></div>
+<div class="grid">
+{% for c in cards %}
+<div class="rc"><img src="{{ url_for('crops', fn=c.crop) }}">
+<form method="post" action="{{ url_for('save', cid=c.id) }}">
+<div class="full"><b>{{ c.name or '❓ Non riconosciuta' }}</b>
+ {% if c.price_eur %}<span class="badge">€ {{ '%.2f'|format(c.price_eur) }}</span>{% endif %}
+ 
+ <div class="mut">{{ c.type or '' }} · {{ c.source }}</div>{% if c.ocr_flag %}<div class="mut" style="color:var(--warn)">⚠ {{ c.ocr_flag }}</div>{% endif %}</div>
+{% set cl = (c.cands|from_json) if c.cands else [] %}
+{% if cl %}<div class="full"><label>{{ 'Altre possibili' if c.name else 'Suggerimenti (clicca la carta giusta)' }}</label>
+<div class="sug">{% for s in cl %}{% if s.pc != c.passcode %}<button type="submit" class="sg" name="pick" value="{{ s.pc }}" formaction="{{ url_for('pick', cid=c.id) }}" title="{{ s.name }}">
+<span>{{ s.name or s.pc }}</span>{% if s.score %}<i>{{ (s.score*100)|round|int }}%</i>{% endif %}</button>{% endif %}{% endfor %}</div></div>{% endif %}
+<div class="full"><label>Cerca per nome (italiano)</label><input list="sug" class="nm" placeholder="digita almeno 3 lettere…" data-pc="pc{{ c.id }}"></div>
+<div><label>Passcode</label><input name="passcode" id="pc{{ c.id }}" value="{{ c.passcode or '' }}"></div>
+<div><label>Codice set</label><input name="set_code" value="{{ c.set_code or '' }}"></div>
+<div><label>Rarità</label><input name="rarity" value="{{ c.rarity or '' }}" placeholder="Common, Rare…"></div>
+<div><label>Edizione</label><select name="edition">{% for e in editions %}<option {{ 'selected' if e==c.edition }}>{{ e }}</option>{% endfor %}</select></div>
+<div><label>Condizione</label><select name="condition">{% for k in conditions %}<option value="{{ k }}" {{ 'selected' if k==c.condition }}>{{ k }} ({{ COND[k] }} · {{ (CONDS[k]*100)|int }}%)</option>{% endfor %}</select></div>
+<div><label>Quantità</label><input type="number" min="1" name="qty" value="{{ c.qty }}"></div>
+<input type="hidden" name="language" value="{{ c.language }}">
+<div class="full" style="display:flex;gap:6px">
+<button name="confirm" value="1" {{ '' if c.name else 'disabled' }}>✔ Conferma</button>
+<button class="sec" name="reprice" value="1">Salva / cerca</button></div>
+</form>
+<form method="post" action="{{ url_for('delete', cid=c.id) }}" style="display:block"><button class="del" title="Scarta">✕</button></form>
+</div>
+{% endfor %}
+</div>
+{% else %}<p>Niente da confermare. <a href="{{ url_for('import_') }}">Importa nuove scansioni</a>.</p>{% endfor %}
+<script>
+const dl=document.getElementById('sug');let t;
+document.querySelectorAll('.nm').forEach(inp=>{
+ inp.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(async()=>{
+  const r=await fetch('/api/search?q='+encodeURIComponent(inp.value));const j=await r.json();
+  dl.innerHTML=j.map(x=>`<option value="${x.name.replace(/"/g,'&quot;')} [${x.id}]">`).join('');},300);});
+ inp.addEventListener('change',()=>{const m=inp.value.match(/\[(\d+)\]$/);if(m){document.getElementById(inp.dataset.pc).value=m[1];}});
+});
+</script>{% endblock %}

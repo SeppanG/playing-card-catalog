@@ -1,0 +1,59 @@
+<script>
+(function(){
+const b2u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const r=atob(s),a=new Uint8Array(r.length);for(let i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a.buffer};
+const u2b=b=>{const a=new Uint8Array(b);let s='';for(const x of a)s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),credentials:'same-origin'});
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(j.error||'Errore, riprova.');
+  return j;
+}
+function nice(e){
+  console.error('[passkey]',e);
+  const cod=e&&e.name&&e.name!=='Error'?' ['+e.name+(e.message&&e.name!=='NotAllowedError'?': '+e.message:'')+']':'';
+  if(e&&(e.name==='NotAllowedError'||e.name==='AbortError'))
+    return 'Il browser non ha trovato una passkey per questo sito su questo dispositivo, oppure l\'operazione è stata annullata o è scaduta.'+cod;
+  if(e&&e.name==='InvalidStateError')return 'Questo dispositivo ha già una passkey registrata per questo sito.'+cod;
+  return ((e&&e.message)||'Errore, riprova.')+cod;
+}
+window.pkSupported=()=>window.isSecureContext&&!!window.PublicKeyCredential&&!!navigator.credentials;
+window.pkRegister=async function(name){
+  const o=await post("{{ url_for('auth.pk_reg_options') }}");
+  o.challenge=b2u(o.challenge);o.user.id=b2u(o.user.id);
+  (o.excludeCredentials||[]).forEach(c=>c.id=b2u(c.id));
+  const c=await navigator.credentials.create({publicKey:o});
+  const cred={id:c.id,rawId:u2b(c.rawId),type:c.type,authenticatorAttachment:c.authenticatorAttachment||null,
+    clientExtensionResults:c.getClientExtensionResults?c.getClientExtensionResults():{},
+    response:{clientDataJSON:u2b(c.response.clientDataJSON),attestationObject:u2b(c.response.attestationObject),
+      transports:c.response.getTransports?c.response.getTransports():[]}};
+  return post("{{ url_for('auth.pk_reg_verify') }}",{credential:cred,name:name||''});
+};
+window.pkLogin=async function(direct){
+  const o=await post("{{ url_for('auth.pk_login_options') }}",{direct:!!direct});
+  o.challenge=b2u(o.challenge);
+  (o.allowCredentials||[]).forEach(c=>c.id=b2u(c.id));
+  const c=await navigator.credentials.get({publicKey:o});
+  const cred={id:c.id,rawId:u2b(c.rawId),type:c.type,authenticatorAttachment:c.authenticatorAttachment||null,
+    clientExtensionResults:c.getClientExtensionResults?c.getClientExtensionResults():{},
+    response:{clientDataJSON:u2b(c.response.clientDataJSON),authenticatorData:u2b(c.response.authenticatorData),
+      signature:u2b(c.response.signature),userHandle:c.response.userHandle?u2b(c.response.userHandle):null}};
+  const nx=document.querySelector('input[name=next]');
+  return post("{{ url_for('auth.pk_login_verify') }}",{credential:cred,direct:!!direct,next:nx?nx.value:''});
+};
+// collega i pulsanti: data-pk="login" (dopo la password) | "direct" (dalla pagina di accesso, senza password) | "register" (con data-next per la pagina di arrivo)
+document.querySelectorAll('[data-pk]').forEach(btn=>{
+  const box=btn.closest('[data-pkbox]')||document, msg=box.querySelector('.pkmsg');
+  if(!window.pkSupported()){btn.disabled=true;if(msg)msg.textContent='Questo browser o indirizzo non supporta le passkey.';return;}
+  btn.addEventListener('click',async()=>{
+    btn.disabled=true;if(msg)msg.textContent='';
+    try{
+      let r;
+      if(btn.dataset.pk==='login')r=await window.pkLogin(false);
+      else if(btn.dataset.pk==='direct')r=await window.pkLogin(true);
+      else{const n=document.getElementById('pkname');r=await window.pkRegister(n?n.value:'');}
+      location.href=r.next||btn.dataset.next||location.href;
+    }catch(e){if(msg)msg.textContent=nice(e);btn.disabled=false;}
+  });
+});
+})();
+</script>

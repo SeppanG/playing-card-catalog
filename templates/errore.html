@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block body %}
+<div style="max-width:460px;margin:8vh auto"><h2>{{ code }}</h2><p>{{ msg }}</p>
+<p><a href="{{ url_for('index') if user else url_for('auth.login') }}">← Torna indietro</a></p></div>
+{% endblock %}

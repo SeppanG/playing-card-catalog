@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block body %}
+<div style="max-width:380px;margin:8vh auto">
+<h2>Accesso</h2>
+{% if error %}<div class="flash" style="border-color:var(--warn)">{{ error }}</div>{% endif %}
+<form method="post" action="{{ url_for('auth.login') }}" style="display:grid;gap:10px">
+<input type="hidden" name="next" value="{{ next }}">
+<label>Nome utente<input name="username" autocomplete="username" autofocus required style="width:100%"></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required style="width:100%"></label>
+<button>Entra</button>
+</form>
+{% if not pk_why() %}
+<div data-pkbox style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border,#444)">
+<button type="button" class="sec" data-pk="direct" style="width:100%">🔑 Accedi con passkey</button>
+<p class="mut" style="font-size:13px;margin:6px 0 0">Senza scrivere nulla: conferma con Face ID, impronta o PIN. Funziona se hai già creato una passkey su questo dispositivo (Account → Passkey).</p>
+<p class="mut pkmsg" style="color:var(--warn);font-size:13px"></p>
+</div>
+{% include "_passkey.html" %}
+{% endif %}
+<p class="mut">Accesso riservato agli utenti autorizzati.</p>
+</div>
+{% endblock %}

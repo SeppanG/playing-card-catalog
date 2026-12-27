@@ -1,0 +1,139 @@
+{% extends "base.html" %}{% block body %}
+{% if pending and can('appassionato') %}<div class="flash">⚠ {{ pending }} carte in attesa: <a href="{{ url_for('review') }}">vai a confermarle</a></div>{% endif %}
+{% set nf = [rarity, set_, condition, frame, attr, deck, dup, chk]|select|list|length %}
+<div class="topbar">
+<form method="get" class="tf">
+<input name="q" placeholder="Cerca nome, passcode, set…" value="{{ q }}" size="24">
+<input type="hidden" name="view" value="{{ view }}">
+<details class="dd"><summary class="btn sec" title="Filtri">⚙<span class="lb"> Filtri</span>{{ ' (%d)'|format(nf) if nf }}<span class="lb"> ▾</span></summary>
+<div class="pan filt">
+<select name="set"><option value="">Tutti i set</option>{% for s in sets %}<option {{ 'selected' if s==set_ }}>{{ s }}</option>{% endfor %}</select>
+<select name="rarity"><option value="">Tutte le rarità</option>{% for r in rars %}<option {{ 'selected' if r==rarity }}>{{ r }}</option>{% endfor %}</select>
+<select name="deck"><option value="">Tutti (collezione + deck)</option><option value="__none__" {{ 'selected' if deck=='__none__' }}>Solo collezione (senza deck)</option>{% for d in decks %}<option {{ 'selected' if d==deck }}>{{ d }}</option>{% endfor %}</select>
+<select name="frame"><option value="">Ogni colore/tipo</option>{% for k,v in frames.items() %}<option value="{{ k }}" {{ 'selected' if k==frame }}>{{ v }}</option>{% endfor %}</select>
+<select name="attr"><option value="">Ogni attributo</option>{% for a in attrs %}<option {{ 'selected' if a==attr }}>{{ a }}</option>{% endfor %}</select>
+<select name="condition"><option value="">Ogni condizione</option>{% for k in conditions %}<option value="{{ k }}" {{ 'selected' if k==condition }}>{{ k }} ({{ COND[k] }} · {{ (CONDS[k]*100)|int }}%)</option>{% endfor %}</select>
+<label class="chk"><input type="checkbox" name="dup" value="1" {{ 'checked' if dup }}> Solo con più di 1 copia</label>
+<label class="chk"><input type="checkbox" name="chk" value="1" {{ 'checked' if chk }}> Solo da ricontrollare (OCR)</label>
+<div class="row"><button>Applica filtri</button>{% if nf or q %}<a class="btn sec" href="{{ url_for('index', view=view) }}">Azzera</a>{% endif %}</div>
+</div></details>
+</form>
+<details class="dd"><summary class="btn sec" title="Ordina: {{ orders[ord] }}">↕<span class="lb"> Ordina: {{ orders[ord] }} ▾</span></summary>
+<div class="pan"><form method="get" action="{{ url_for('index') }}">{% for k, v in request.args.items() if k != 'ord' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<input type="hidden" name="view" value="{{ view }}" {{ 'disabled' if 'view' in request.args }}>
+<select name="ord" onchange="this.form.submit()">{% for k,v in orders.items() %}<option value="{{ k }}" {{ 'selected' if k==ord }}>{{ v }}</option>{% endfor %}</select> <button>Ordina</button></form>
+<p class="mut" style="margin:8px 0 0;max-width:260px">Vale per Immagini e Lista. Colore, deck, set, rarità e attributo mostrano anche i titoli dei gruppi.</p></div></details>
+<details class="dd"><summary class="btn sec" title="Valuta in base a">💰<span class="lb"> Valuta in base a ▾</span></summary>
+<div class="pan"><form method="post" action="{{ url_for('set_basis') }}"><select name="basis" onchange="this.form.submit()">{% for k,v in bases.items() %}<option value="{{ k }}" {{ 'selected' if k==basis }}>{{ v }}</option>{% endfor %}</select></form>
+<p class="mut" style="margin:8px 0 0;max-width:260px">Base del prezzo unitario usato nel valore totale.</p></div></details>
+<details class="dd"><summary class="btn sec" title="Strumenti">☰<span class="lb"> Strumenti ▾</span></summary>
+<div class="pan tools">
+<div class="mut">Visualizzazione</div>
+<label class="chk"><input type="checkbox" id="showstats"> Mostra prezzi stimati</label>
+<div class="seg"><a class="btn {{ '' if view!='grid' else 'sec' }}" href="{{ url_for('index', **dict(request.args, view='list')) }}">☰ Lista</a><a class="btn {{ '' if view=='grid' else 'sec' }}" href="{{ url_for('index', **dict(request.args, view='grid')) }}">▦ Immagini</a></div>
+<div class="mut">Prezzi e dati</div>
+{% if can('appassionato') %}<form method="post" action="{{ url_for('refresh') }}"><button class="sec">↻ Aggiorna prezzi dai siti</button></form>
+<form method="post" action="{{ url_for('merge_route') }}"><button class="sec" title="Somma le quantità delle carte identiche">⧉ Unisci doppioni</button></form>
+{% if incomplete %}<form method="post" action="{{ url_for('complete_route') }}"><button class="sec" title="Scarica stelle, attributo, set, descrizione…">⬇ Completa i dati ({{ incomplete }} carte)</button></form>{% endif %}
+{% if to_check %}<a class="btn sec" href="{{ url_for('index', chk=1) }}" title="Carte il cui codice è stato corretto o dedotto: controllale a occhio">⚠ Da ricontrollare ({{ to_check }})</a>{% endif %}
+{% endif %}
+<a class="btn sec" href="{{ url_for('variazioni') }}">📈 Variazioni prezzi</a>
+<div class="mut">{{ 'Esporta e sicurezza' if can('appassionato') else 'Stampa' }}</div>
+<a class="btn sec" target="_blank" href="{{ url_for('print_page', **request.args) }}">🖨 Stampa / PDF (filtri attuali)</a>
+{% if can('admin') %}<a class="btn sec" href="{{ url_for('backup_download') }}" title="Scarica una copia del database">💾 Scarica backup</a>{% endif %}
+{% if can('appassionato') %}<div class="seg"><a class="btn sec" href="{{ url_for('export_csv') }}">CSV</a><a class="btn sec" href="{{ url_for('export_xlsx') }}">Excel</a></div>{% endif %}
+</div></details>
+<button type="button" class="btn sec" id="selbtn" title="Seleziona più carte">☑<span class="lb"> Seleziona</span></button>
+<span id="selall" style="display:none" class="seg"><button type="button" class="btn sec" id="sa">Tutte</button><button type="button" class="btn sec" id="sn">Nessuna</button></span>
+<details class="dd" id="actdd" style="display:none"><summary class="btn" id="actsum" title="Azioni sui selezionati">⚡ Azioni ▾</summary>
+<div class="pan">
+<div class="mut">Deck</div><div class="row"><input name="deck" form="bulk" list="dl" placeholder="Nome deck (vuoto = nessuno)"><datalist id="dl">{% for d in decks_all %}<option value="{{ d }}">{% endfor %}</datalist></div>
+<button form="bulk" name="action" value="deck" class="sec">Assegna al deck</button>
+<div class="mut">Condizione</div><div class="row"><select name="condition" form="bulk">{% for k in conditions %}<option value="{{ k }}">{{ k }} ({{ COND[k] }})</option>{% endfor %}</select></div>
+<button form="bulk" name="action" value="condition" class="sec">Applica condizione</button>
+<button form="bulk" name="action" value="checked" class="sec" title="Toglie il ⚠">Segna come controllate</button>
+{% if can('admin') %}<button form="bulk" name="action" value="delete" class="del" onclick="return confirm('Eliminare le carte selezionate?')">Elimina selezionate</button>{% endif %}
+</div></details>
+</div>
+<div id="statsbox" style="display:none">
+<div class="stats">
+<div class="stat"><b>€ {{ '%.2f'|format(total) }}</b><span>Valore stimato · {{ bases[basis] }}</span></div>
+<div class="stat"><b>€ {{ '%.2f'|format(total_min) }} – {{ '%.2f'|format(total_max) }}</b><span>Intervallo tra i siti (min – max)</span></div>
+<div class="stat"><b>{{ n }}</b><span>Carte ({{ cards|length }} diverse)</span></div>
+<div class="stat" style="flex:1;min-width:260px"><span>Andamento valore</span><svg id="chart" width="100%" height="44"></svg></div></div>
+<p class="mut">Fonti: Cardmarket (€), TCGplayer, eBay, Amazon, CoolStuffInc ($ → € al cambio BCE {{ '%.4f'|format(fx) }}{{ ' – stimato, rete assente' if fx_est }}). Valore = prezzo × condizione × quantità.</p>
+</div>
+<p class="mut cnt" style="margin:4px 0 8px">{{ n }} carte ({{ cards|length }} diverse){{ ' · filtri attivi' if nf or q }}</p>
+{% if view == 'grid' %}
+<div class="gal">
+{% set ns = namespace(g=None) %}{% for c in cards %}{% set fb = (c.frame or '').replace('_pendulum','') %}
+{% if group %}{% set gl = group(c) %}{% if gl != ns.g %}{% set ns.g = gl %}<h3 class="gh">{{ gl }}</h3>{% endif %}{% endif %}
+<div class="gw"><input type="checkbox" class="sel" form="bulk" name="ids" value="{{ c.id }}" title="Seleziona">
+<a class="gc f-{{ fb }}" href="{{ url_for('card_page', cid=c.id) }}" title="{{ c.name }}{% if c.deck %} — Deck: {{ c.deck }}{% endif %}">
+<span class="ph"><img src="{{ url_for('crops', fn=c.crop) }}" loading="lazy">{% if c.qty > 1 %}<span class="qb">×{{ c.qty }}</span>{% endif %}{% if c.deck %}<span class="star">*</span>{% endif %}</span>
+<span class="nm">{{ '⚠ ' if c.ocr_flag }}{{ c.name }}</span></a></div>
+{% else %}<p>Nessuna carta con questi filtri.</p>{% endfor %}
+</div>
+{% else %}
+<p class="mut hint" style="margin:6px 0">Clicca sulle intestazioni per ordinare (prezzo, ATK/DEF, stelle, colore…). Clicca il nome di una carta per aprire la scheda.</p>
+<table id="tb"><thead><tr><th class="selh"></th><th></th><th class="s">Carta</th><th class="s">Colore</th><th class="s">Attr.</th><th class="s num">★</th><th class="s num">ATK</th><th class="s num">DEF</th><th class="s">Set</th><th class="s">Deck</th><th class="s">Rarità</th><th class="s">Cond.</th><th class="s num">Qtà</th><th class="s num">€ unit.</th><th class="s num">Min €</th><th class="s num">Max €</th><th class="s num">Valore €</th><th></th></tr></thead><tbody>
+{% for c in cards %}{% set mm = min_max(c) %}{% set fb = (c.frame or '').replace('_pendulum','') %}<tr>
+<td class="selh"><input type="checkbox" class="sel" form="bulk" name="ids" value="{{ c.id }}"></td>
+<td class="fr f-{{ fb }}{{ ' pend' if 'pendulum' in (c.frame or '') }}"><span class="ph"><img src="{{ url_for('crops', fn=c.crop) }}" loading="lazy">{% if c.deck %}<span class="star" title="Deck: {{ c.deck }}">*</span>{% endif %}</span></td>
+<td data-v="{{ c.name }}"><a href="{{ url_for('card_page', cid=c.id) }}"><b>{{ '⚠ ' if c.ocr_flag }}{{ c.name }}</b></a><div class="mut">{{ c.type }} · {{ c.passcode }}</div></td>
+<td data-v="{{ frame_label(c.frame) }}">{% if c.frame %}<span class="chip f-{{ fb }}">{{ frame_label(c.frame) }}</span>{% endif %}</td>
+<td data-v="{{ c.attribute or '' }}">{{ c.attribute or '' }}</td>
+<td class="num" data-v="{{ c.level or c.linkval or '' }}">{% if c.linkval %}L{{ c.linkval }}{% elif c.level %}{{ c.level }}{% endif %}</td>
+<td class="num" data-v="{{ c.atk if c.atk is not none else '' }}">{{ c.atk if c.atk is not none else '' }}</td>
+<td class="num" data-v="{{ c.def if c.def is not none else '' }}">{{ c.def if c.def is not none else '' }}</td>
+<td data-v="{{ c.set_code or '' }}">{{ c.set_code or '' }} <span class="mut">{{ c.edition }}</span></td><td>{{ c.deck or '' }}</td><td>{{ c.rarity or '' }}</td><td title="{{ COND.get(c.condition,'') }}">{{ c.condition }}</td>
+<td class="num" data-v="{{ c.qty }}">{{ c.qty }}</td>
+<td class="num" data-v="{{ unit(c) if unit(c) is not none else '' }}">{{ '%.2f'|format(unit(c)) if unit(c) is not none else '—' }}</td>
+<td class="num" data-v="{{ mm[0][1] if mm[0] else '' }}" title="{% for n,v in row_prices(c).items() %}{{ n }}: € {{ '%.2f'|format(v) }}&#10;{% endfor %}">{% if mm[0] %}<span class="ok">{{ '%.2f'|format(mm[0][1]) }}</span><div class="mut">{{ mm[0][0] }}</div>{% else %}—{% endif %}</td>
+<td class="num" data-v="{{ mm[1][1] if mm[1] else '' }}" title="{% for n,v in row_prices(c).items() %}{{ n }}: € {{ '%.2f'|format(v) }}&#10;{% endfor %}">{% if mm[1] %}<span class="bad">{{ '%.2f'|format(mm[1][1]) }}</span><div class="mut">{{ mm[1][0] }}</div>{% else %}—{% endif %}</td>
+<td class="num" data-v="{{ '%.4f'|format(value(c)) }}"><b>{{ '%.2f'|format(value(c)) }}</b></td>
+<td>{% if can('admin') %}<form method="post" action="{{ url_for('delete', cid=c.id) }}" onsubmit="return confirm('Eliminare?')"><button class="del">✕</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="18">Nessuna carta. <a href="{{ url_for('import_') }}">Importa le prime scansioni</a>.</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+
+{% if not can('appassionato') %}<style>#selbtn,#selall,#actdd,.selh,.sel{display:none!important}</style>{% endif %}
+<form method="post" id="bulk" action="{{ url_for('bulk') }}"></form>
+
+<script>
+const h={{ hist|tojson }};const s=document.getElementById('chart');
+if(h.length>1){const v=h.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),W=300,H=40;
+ const p=v.map((y,i)=>`${i*W/(v.length-1)},${H-4-(mx==mn?0.5:(y-mn)/(mx-mn))*(H-8)}`).join(' ');
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.setAttribute('preserveAspectRatio','none');
+ s.innerHTML=`<polyline points="${p}" fill="none" stroke="#7a3fd1" stroke-width="2"/>`;}
+else s.outerHTML='<div class="mut">servono almeno 2 aggiornamenti prezzi</div>';
+
+(function(){var tb=document.getElementById('tb');if(!tb)return;var ths=tb.tHead.rows[0].cells;
+Array.prototype.forEach.call(ths,function(th,ix){if(!th.classList.contains('s'))return;
+ th.addEventListener('click',function(){var asc=!th.classList.contains('asc');
+  Array.prototype.forEach.call(ths,function(t){t.classList.remove('asc','desc')});th.classList.add(asc?'asc':'desc');
+  var rows=Array.prototype.slice.call(tb.tBodies[0].rows);
+  function key(r){var c=r.cells[ix],v=c.hasAttribute('data-v')?c.getAttribute('data-v'):c.textContent.trim();return v}
+  var num=rows.every(function(r){var v=key(r);return v===''||!isNaN(parseFloat(v))&&isFinite(v)});
+  rows.sort(function(a,b){var x=key(a),y=key(b);
+   if(x===''&&y==='')return 0;if(x==='')return 1;if(y==='')return -1;   // i vuoti restano in fondo
+   var r=num?parseFloat(x)-parseFloat(y):x.localeCompare(y,'it',{sensitivity:'base'});return asc?r:-r});
+  rows.forEach(function(r){tb.tBodies[0].appendChild(r)})})})})();
+</script>
+<script>
+(function(){var cb=document.getElementById('showstats'),bx=document.getElementById('statsbox');
+function ap(){bx.style.display=cb.checked?'block':'none'}
+try{cb.checked=localStorage.getItem('showstats')==='1'}catch(e){}ap();
+cb.addEventListener('change',function(){ap();try{localStorage.setItem('showstats',cb.checked?'1':'0')}catch(e){}});
+var sels=document.querySelectorAll('.sel'),sb=document.getElementById('selbtn'),ad=document.getElementById('actdd'),as=document.getElementById('actsum'),sal=document.getElementById('selall');
+function cnt(){var n=document.querySelectorAll('.sel:checked').length;ad.style.display=n?'inline-block':'none';as.textContent='⚡ Azioni ('+n+') ▾';if(!n)ad.open=false}
+function mode(on){document.body.classList.toggle('selmode',on);sb.classList.toggle('sec',!on);sb.innerHTML=on?'✕<span class="lb"> Fine selezione</span>':'☑<span class="lb"> Seleziona</span>';sal.style.display=on?'inline-flex':'none';if(!on){sels.forEach(function(x){x.checked=false});cnt()}}
+sb.addEventListener('click',function(){mode(!document.body.classList.contains('selmode'))});
+document.getElementById('sa').addEventListener('click',function(){sels.forEach(function(x){x.checked=true});cnt()});
+document.getElementById('sn').addEventListener('click',function(){sels.forEach(function(x){x.checked=false});cnt()});
+sels.forEach(function(x){x.addEventListener('change',cnt)});
+// in modalità selezione un clic sulla carta (griglia) la seleziona invece di aprire la scheda
+document.addEventListener('click',function(e){if(!document.body.classList.contains('selmode'))return;var g=e.target.closest('.gc');if(g){e.preventDefault();var cb=g.parentNode.querySelector('.sel');cb.checked=!cb.checked;cnt()}},true);
+var dds=document.querySelectorAll('details.dd');
+dds.forEach(function(d){d.addEventListener('toggle',function(){if(d.open)dds.forEach(function(o){if(o!==d)o.open=false})})});
+document.addEventListener('click',function(e){dds.forEach(function(d){if(d.open&&!d.contains(e.target))d.open=false})});
+})();
+</script>{% endblock %}

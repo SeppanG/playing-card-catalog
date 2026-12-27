@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<h2>Variazioni dei prezzi</h2>
+{% if n == 0 %}<p class="mut">Servono almeno <b>2 aggiornamenti dei prezzi</b> in giorni diversi (ora ne hai {{ ndays }}). Premi «↻ Aggiorna prezzi dai siti» in «☰ Strumenti» di tanto in tanto: qui vedrai le carte che salgono e quelle che scendono.</p>
+{% else %}<p class="mut">Confronto tra gli ultimi due aggiornamenti per ciascuna carta ({{ n }} carte confrontate). Variazione sul totale della riga (prezzo × condizione × quantità).</p>
+<div style="display:flex;gap:28px;flex-wrap:wrap">
+{% for title, lst, cls in (('▲ In salita', up, 'bad'), ('▼ In discesa', down, 'ok')) %}
+<div style="flex:1;min-width:360px"><h3>{{ title }}</h3>
+{% if lst %}<table><tr><th></th><th>Carta</th><th class="num">Prima</th><th class="num">Ora</th><th class="num">Totale</th></tr>
+{% for r in lst %}<tr><td><img src="{{ url_for('crops', fn=r.c.crop) }}" style="height:52px;border-radius:3px"></td>
+<td><a href="{{ url_for('card_page', cid=r.c.id) }}"><b>{{ r.c.name }}</b></a><div class="mut">{{ r['from'] }} → {{ r['to'] }}</div></td>
+<td class="num">{{ '%.2f'|format(r.p0) }}</td><td class="num">{{ '%.2f'|format(r.p1) }}</td>
+<td class="num"><b class="{{ cls }}">{{ '%+.2f'|format(r.dt) }}</b></td></tr>{% endfor %}</table>
+{% else %}<p class="mut">Nessuna variazione.</p>{% endif %}</div>{% endfor %}
+</div>{% endif %}{% endblock %}
