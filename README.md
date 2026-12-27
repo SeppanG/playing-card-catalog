@@ -42,5 +42,15 @@ Variabili d'ambiente: `YGO_HOST` (0.0.0.0 per la rete), `PORT`, `YGO_DATA` (cart
 ## Aggiornamenti e backup
 Dal menu **Sistema** (solo admin) si aggiorna il codice, si riavvia il servizio e si scarica un backup di `data/` cifrato AES-256. La password del backup non viene salvata: se la perdi, il backup non si apre. «Ripristina da backup» salva prima una copia dello stato attuale. Dietro nginx i file grandi richiedono un `client_max_body_size` adeguato.
 
+## Contribuire
+Il progetto è libero di crescere: idee, segnalazioni di errori e miglioramenti sono benvenuti.
+
+- **Suggerimenti ed errori:** apri una [issue](https://github.com/SeppanG/playing-card-catalog/issues) e descrivi cosa vorresti o cosa non funziona. Non serve saper programmare.
+- **Modifiche al codice:** apri una pull request, meglio se piccola e con una breve spiegazione. Per i cambiamenti grandi conviene parlarne prima in una issue.
+- Non allegare la cartella `data/`, password, chiavi o indirizzi del tuo server.
+
+## Licenza
+Il codice è distribuito con [licenza MIT](LICENSE): puoi usarlo, modificarlo e ridistribuirlo mantenendo la nota di copyright. È stato scritto con l'aiuto di Claude (Anthropic), da un'idea di SeppanG.
+
 ## Note
 Progetto amatoriale non ufficiale, non affiliato né approvato da Konami, YGOPRODeck, Cardmarket o dagli altri siti citati. Yu-Gi-Oh! e i nomi e le immagini delle carte appartengono ai rispettivi titolari. Il repository non contiene immagini di carte.
